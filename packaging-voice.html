@@ -7,7 +7,8 @@
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f4ed;color:#232e25;font:16px system-ui,sans-serif}main{width:min(900px,100%);margin:auto;padding:16px}a{color:#365d47}h1{margin:12px 0 4px}h2,h3{margin:0}p{margin:8px 0}section,dialog{background:#fff;border:1px solid #dedfd4;border-radius:16px;padding:16px;margin:14px 0}dialog{margin:auto;width:min(94vw,600px)}dialog::backdrop{background:#14251c77}button,input,textarea{font:inherit}button{cursor:pointer;min-height:44px;border:1px solid #c6d0c4;border-radius:10px;background:#fff;color:inherit;padding:8px 12px}button:disabled{opacity:.55;cursor:default}button.primary,button[aria-pressed=true]{background:#286044;color:#fff;border-color:#286044}button.listening{background:#a13535;border-color:#a13535}input,textarea{width:100%;padding:9px;border:1px solid #b8c4b9;border-radius:8px;min-height:44px}label{display:block;font-weight:600}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}.quantity{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0}.quantity input{padding:6px;text-align:center}.quantity label{text-align:center}fieldset{padding:0;border:0;margin:12px 0;min-width:0}legend{font-weight:600;margin-bottom:6px}.muted{color:#536457;font-size:.9rem}table{width:100%;border-collapse:collapse;margin-top:8px;table-layout:fixed}th,td{padding:10px 8px;border-bottom:1px solid #dfe5dc;text-align:left;overflow-wrap:anywhere}th{background:#edf3ed}th:first-child{width:58%}td button{border:0;padding:2px 0;text-align:left;text-decoration:underline;overflow-wrap:anywhere}#historyDates{margin-top:10px}.wide{width:100%}.screenshot .screen-only,.screenshot .empty-supplier{display:none}.screenshot td button{min-height:0;text-decoration:none;pointer-events:none}.screenshot main{max-width:650px}button:focus-visible,input:focus-visible{outline:3px solid #6d9d80;outline-offset:2px}
+*{box-sizing:border-box}body{margin:0;background:#f6f4ed;color:#232e25;font:16px system-ui,sans-serif}main{width:min(900px,100%);margin:auto;padding:16px}a{color:#365d47}h1{margin:12px 0 4px}h2,h3{margin:0}p{margin:8px 0}section,dialog{background:#fff;border:1px solid #dedfd4;border-radius:16px;padding:16px;margin:14px 0}dialog{margin:auto;width:min(94vw,600px)}dialog::backdrop{background:#14251c77}button,input,textarea{font:inherit}button{cursor:pointer;min-height:44px;border:1px solid #c6d0c4;border-radius:10px;background:#fff;color:inherit;padding:8px 12px}button:disabled{opacity:.55;cursor:default}button.primary,button[aria-pressed=true]{background:#286044;color:#fff;border-color:#286044}input,textarea{width:100%;padding:9px;border:1px solid #b8c4b9;border-radius:8px;min-height:44px}label{display:block;font-weight:600}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}.quantity{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:12px 0}.quantity input{padding:6px;text-align:center}.quantity label{text-align:center}fieldset{padding:0;border:0;margin:12px 0;min-width:0}legend{font-weight:600;margin-bottom:6px}.muted{color:#536457;font-size:.9rem}table{width:100%;border-collapse:collapse;margin-top:8px;table-layout:fixed}th,td{padding:10px 8px;border-bottom:1px solid #dfe5dc;text-align:left;overflow-wrap:anywhere}th{background:#edf3ed}th:first-child{width:58%}td button{border:0;padding:2px 0;text-align:left;text-decoration:underline;overflow-wrap:anywhere}#historyDates{margin-top:10px}.wide{width:100%}.screenshot .screen-only,.screenshot .empty-supplier{display:none}.screenshot td button{min-height:0;text-decoration:none;pointer-events:none}.screenshot main{max-width:650px}button:focus-visible,input:focus-visible{outline:3px solid #6d9d80;outline-offset:2px}
+@media(max-width:480px){.quantity{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -20,14 +21,12 @@
 <section class="screen-only" id="entry">
   <h2>新增叫貨</h2>
   <div class="row" style="margin:10px 0">
-    <button type="button" id="mic" class="primary" aria-pressed="false">🎙️ 點我說話</button>
-    <button type="button" id="voiceSubmit" hidden>完成辨識</button>
-    <button type="button" id="dictationButton">鍵盤聽寫</button>
+    <button type="button" id="dictationButton" class="primary">🎙️ 鍵盤聽寫</button>
     <button type="button" id="memoryButton">名稱修正記憶</button>
   </div>
-  <p class="muted" id="voiceText" role="status">例如「透明封箱膠帶兩包三支」。一次說一種包材。</p>
+  <p class="muted" id="voiceText" role="status">點「鍵盤聽寫」開啟鍵盤，再點鍵盤上的麥克風。說完點「帶入欄位」。</p>
   <div class="row">
-    <input id="dictation" aria-label="語音文字" placeholder="也可輸入例如：透明封箱膠帶 2 包 3 支">
+    <input id="dictation" aria-label="鍵盤聽寫文字" inputmode="text" enterkeyhint="done" placeholder="也可輸入例如：透明封箱膠帶 2 包 3 支">
     <button type="button" id="parse">帶入欄位</button>
   </div>
   <form id="orderForm">
@@ -67,7 +66,7 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const units = ['箱', '個', '支', '捆', '包'];
+const units = ['箱', '個', '支', '捆', '包', '罐'];
 const defaults = ['必堅', '利泰'];
 const recordKey = 'pkg_voice_orders_v1';
 const supplierKey = 'pkg_voice_suppliers_v1';
@@ -230,7 +229,6 @@ function render() {
   renderSupplierButtons();
 }
 function resetDraft() {
-  if (activeVoice) finishVoice(activeVoice, '', true);
   $('orderForm').reset();
   $('dictation').value = '';
   selectedSupplier = rawName = resolvedName = editId = editDate = '';
@@ -268,7 +266,7 @@ const compact = text => text.normalize('NFKC').replace(/[\s，、。,.！!？?]/
 function parseOrder(raw, knownNames) {
   const source = compact(raw);
   const number = '[0-9〇零一二兩两三四五六七八九十百千萬]+';
-  const pattern = new RegExp('(' + number + ')(箱|個|个|支|枝|捆|綑|包)', 'gy');
+  const pattern = new RegExp('(' + number + ')(箱|個|个|支|枝|捆|綑|包|罐)', 'gy');
   const aliases = {'个':'個', '枝':'支', '綑':'捆'};
   const names = knownNames.map(name => ({name, key: compact(name)})).filter(item => item.key)
     .sort((a, b) => b.key.length - a.key.length);
@@ -295,7 +293,7 @@ function parseOrder(raw, knownNames) {
     const quantity = quantities(item.key.length);
     if (quantity) return {name: item.name, quantity};
   }
-  const match = new RegExp('(' + number + ')(箱|個|个|支|枝|捆|綑|包)').exec(source);
+  const match = new RegExp('(' + number + ')(箱|個|个|支|枝|捆|綑|包|罐)').exec(source);
   if (match?.index > 0) {
     const quantity = quantities(match.index);
     if (quantity) return {name: source.slice(0, match.index), quantity};
@@ -312,61 +310,6 @@ function addParsed(raw) {
   $('voiceText').textContent = '辨識到：' + raw + (Object.keys(parsed.quantity).length
     ? '。請確認品名和數量，再點選廠商。' : '。請手動確認品名和各欄數量。');
 }
-let activeVoice=null,voiceTimer=null;
-function finishVoice(session,message,abort){
- if(activeVoice!==session||session._cancelled)return;
- clearTimeout(voiceTimer);voiceTimer=null;
- if(abort){session._cancelled=true;try{session.abort()}catch(e){} }
- activeVoice=null;
- $('mic').classList.remove('listening');$('mic').textContent='🎙️ 點我說話';$('mic').setAttribute('aria-pressed','false');
- $('voiceSubmit').hidden=true;
- if(message)$('voiceText').textContent=message;
-}
-function voiceTimeout(session,ms,message){clearTimeout(voiceTimer);voiceTimer=setTimeout(()=>finishVoice(session,message,true),ms)}
-function focusDictation(){
- if(activeVoice)finishVoice(activeVoice,'已切換至鍵盤聽寫。',true);
- $('dictation').focus();
- $('voiceText').textContent='點鍵盤上的麥克風說一筆包材，再按「帶入欄位」。';
-}
-function completeVoice(session,message){
- if(activeVoice!==session||session._cancelled)return;
- const raw=session._result;
- finishVoice(session,message,!message||!!raw);
- if(raw)addParsed(raw);
-}
-function submitVoice(){
- const session=activeVoice;
- if(!session||session._stopping)return;
- session._stopping=true;
- $('voiceSubmit').hidden=true;
- $('voiceText').textContent='正在辨識語音…';
- voiceTimeout(session,5000,'沒有收到辨識結果，請點「鍵盤聽寫」繼續。');
- try{session.stop()}catch(e){finishVoice(session,'無法完成辨識，請點「鍵盤聽寫」繼續。',true)}
-}
-function startVoice(){
- if(activeVoice){finishVoice(activeVoice,'已取消本次語音，點麥克風可重新開始。',true);return}
-
- let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){$('voiceText').textContent='此瀏覽器無法使用語音辨識，請使用下方輸入框的鍵盤麥克風聽寫。';return}
- let r=new SR();activeVoice=r;r.lang='zh-TW';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;r._result='';r._cancelled=false;r._stopping=false;
- $('mic').classList.add('listening');$('mic').setAttribute('aria-pressed','true');$('mic').textContent='⏹ 點擊取消語音';$('voiceText').textContent='正在啟動麥克風…再次點擊可取消。';
- voiceTimeout(r,8000,'麥克風啟動逾時，請再試一次；如持續發生，可改用下方鍵盤麥克風。');
- r.onstart=()=>{if(activeVoice!==r||r._stopping)return;$('voiceSubmit').hidden=false;$('voiceText').textContent='🎙️ 正在聆聽，請說一筆包材；再次點擊可取消。';voiceTimeout(r,25000,'語音辨識等待逾時，請重試或使用下方鍵盤麥克風。')};
- r.onspeechend=()=>{if(activeVoice===r)submitVoice()};
- r.onresult=e=>{
-  if(activeVoice!==r||r._cancelled)return;
-  const raw=e.results?.[0]?.[0]?.transcript;
-  if(!raw)return;
-  r._result=raw;
-  $('voiceText').textContent='辨識完成，正在結束麥克風…';
-  clearTimeout(voiceTimer);
-  voiceTimer=setTimeout(()=>completeVoice(r,''),1500);
- };
- r.onerror=e=>{if(activeVoice!==r||r._result)return;let msg=e.error==='aborted'?'語音辨識被中斷，請重試或使用下方鍵盤麥克風。':e.error==='not-allowed'?'麥克風權限未允許，請至 iPhone 的網站設定確認。':e.error==='no-speech'?'沒有聽到語音，請再試一次。':'語音辨識未完成（'+e.error+'），請重試或使用鍵盤麥克風。';r._error=msg;voiceTimeout(r,3000,msg)};
- r.onend=()=>{if(activeVoice!==r)return;let raw=r._result, msg=r._error;finishVoice(r,msg||(!raw?'本次語音已結束，若沒有辨識結果請再試一次。':''),false);if(raw&&!r._cancelled)addParsed(raw)};
- try{r.start()}catch(e){finishVoice(r,'無法啟動麥克風：'+e.message,true)}
-}
-
 for (const unit of units) {
   const label = element('label', unit);
   const input = element('input');
@@ -436,11 +379,14 @@ $('supplierForm').onsubmit = async event => {
 };
 $('cancelEdit').onclick = () => { if (!busy) { resetDraft(); render(); } };
 $('todayButton').onclick = () => { if (!busy) { resetDraft(); historyDate = ''; render(); } };
-$('mic').onclick = startVoice;
-$('voiceSubmit').onclick = submitVoice;
-$('dictationButton').onclick = focusDictation;
+$('dictationButton').onclick = () => $('dictation').focus();
+$('dictation').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.isComposing) {
+    event.preventDefault();
+    $('parse').click();
+  }
+});
 $('parse').onclick = () => {
-  if (activeVoice) finishVoice(activeVoice, '', true);
   if ($('dictation').value.trim()) addParsed($('dictation').value.trim());
 };
 $('screenshot').onclick = () => {
