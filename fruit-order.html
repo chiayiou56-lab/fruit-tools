@@ -38,13 +38,15 @@
 <section class="screen-only" id="entry">
   <h2>新增叫貨</h2>
   <div class="row" style="margin:10px 0">
-    <button type="button" id="dictationButton" class="primary">🎙️ 鍵盤聽寫</button>
     <button type="button" id="memoryButton">名稱修正記憶</button>
   </div>
   <p class="muted" id="voiceText" role="status">點「鍵盤聽寫」開啟鍵盤，再點鍵盤上的麥克風。說完點「帶入欄位」。</p>
   <div class="row">
     <input id="dictation" aria-label="鍵盤聽寫文字" inputmode="text" enterkeyhint="done" placeholder="也可輸入例如：葡萄 2 箱 3 斤">
-    <button type="button" id="parse">帶入欄位</button>
+    <div class="row" style="flex-wrap:nowrap">
+      <button type="button" id="parse">帶入欄位</button>
+      <button type="button" id="dictationButton" class="primary">🎙️ 鍵盤聽寫</button>
+    </div>
   </div>
   <form id="orderForm">
     <label for="name">品名</label>
