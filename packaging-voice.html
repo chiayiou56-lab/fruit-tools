@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>語音包材叫貨｜甜蜜果物</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4ed;color:#232e25;font:16px system-ui,sans-serif}main{width:min(900px,100%);margin:auto;padding:16px}a{color:#365d47}h1{margin:12px 0 4px}h2,h3{margin:0}p{margin:8px 0}section,dialog{background:#fff;border:1px solid #dedfd4;border-radius:16px;padding:16px;margin:14px 0}dialog{margin:auto;width:min(94vw,600px)}dialog::backdrop{background:#14251c77}button,input,textarea{font:inherit}button{cursor:pointer;min-height:44px;border:1px solid #c6d0c4;border-radius:10px;background:#fff;color:inherit;padding:8px 12px}button:disabled{opacity:.55;cursor:default}button.primary,button[aria-pressed=true]{background:#286044;color:#fff;border-color:#286044}button.listening{background:#a13535;border-color:#a13535}input,textarea{width:100%;padding:9px;border:1px solid #b8c4b9;border-radius:8px;min-height:44px}label{display:block;font-weight:600}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.between{justify-content:space-between}.quantity{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0}.quantity input{padding:6px;text-align:center}.quantity label{text-align:center}fieldset{padding:0;border:0;margin:12px 0;min-width:0}legend{font-weight:600;margin-bottom:6px}.muted{color:#536457;font-size:.9rem}table{width:100%;border-collapse:collapse;margin-top:8px;table-layout:fixed}th,td{padding:10px 8px;border-bottom:1px solid #dfe5dc;text-align:left;overflow-wrap:anywhere}th{background:#edf3ed}th:first-child{width:58%}td button{border:0;padding:2px 0;text-align:left;text-decoration:underline;overflow-wrap:anywhere}#historyDates{margin-top:10px}.wide{width:100%}.screenshot .screen-only,.screenshot .empty-supplier{display:none}.screenshot td button{min-height:0;text-decoration:none;pointer-events:none}.screenshot main{max-width:650px}button:focus-visible,input:focus-visible{outline:3px solid #6d9d80;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<header class="screen-only">
+  <a href="index.html">← 工具首頁</a>
+  <h1>語音包材叫貨</h1>
+  <div class="row between"><p id="sync" class="muted" role="status">本機模式</p><button id="setupButton" type="button">雲端設定</button></div>
+</header>
+<section class="screen-only" id="entry">
+  <h2>新增叫貨</h2>
+  <div class="row" style="margin:10px 0">
+    <button type="button" id="mic" class="primary" aria-pressed="false">🎙️ 點我說話</button>
+    <button type="button" id="voiceSubmit" hidden>完成辨識</button>
+    <button type="button" id="dictationButton">鍵盤聽寫</button>
+    <button type="button" id="memoryButton">名稱修正記憶</button>
+  </div>
+  <p class="muted" id="voiceText" role="status">例如「透明封箱膠帶兩包三支」。一次說一種包材。</p>
+  <div class="row">
+    <input id="dictation" aria-label="語音文字" placeholder="也可輸入例如：透明封箱膠帶 2 包 3 支">
+    <button type="button" id="parse">帶入欄位</button>
+  </div>
+  <form id="orderForm">
+    <label for="name">品名</label>
+    <input id="name" list="catalog" required autocomplete="off">
+    <datalist id="catalog"></datalist>
+    <div class="quantity" id="quantities"></div>
+    <fieldset>
+      <legend>選擇廠商</legend>
+      <div class="row" id="supplierButtons"></div>
+    </fieldset>
+    <div class="row">
+      <button class="primary" id="saveOrder">確認加入</button>
+      <button type="button" id="cancelEdit" hidden>取消修改</button>
+      <button type="button" id="deleteOrder" hidden>刪除這筆</button>
+    </div>
+  </form>
+  <p id="feedback" class="muted" role="status"></p>
+</section>
+<section class="screen-only">
+  <div class="row between"><h2>歷史紀錄</h2><button type="button" id="todayButton">回到今天</button></div>
+  <div id="historyDates" class="row"></div>
+</section>
+<div class="row between">
+  <h2 id="orderDate"></h2>
+  <button type="button" id="screenshot">截圖模式</button>
+</div>
+<div id="tables"></div>
+</main>
+<dialog id="supplierDialog"><form id="supplierForm">
+  <label for="supplierName">新增廠商</label><input id="supplierName" required maxlength="40">
+  <p id="supplierError" class="muted" role="status"></p>
+  <div class="row"><button class="primary">新增</button><button type="button" data-close="supplierDialog">取消</button></div>
+</form></dialog>
+<dialog id="memoryDialog"><h2>名稱修正記憶</h2><p class="muted">確認加入時，會記住你手動修改的語音品名。</p><div id="memoryList"></div><button type="button" data-close="memoryDialog">關閉</button></dialog>
+<dialog id="cloudDialog"><form id="cloudForm"><h2>雲端設定</h2><p>與語音進貨共用 Firebase 設定。手機與電腦使用同一組設定即可同步。</p><label for="config">Firebase JSON</label><textarea id="config" rows="6"></textarea><p id="cloudError" role="status"></p><div class="row"><button class="primary">儲存設定</button><button type="button" data-close="cloudDialog">關閉</button></div></form></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const units = ['箱', '個', '支', '捆', '包'];
+const defaults = ['必堅', '利泰'];
+const recordKey = 'pkg_voice_orders_v1';
+const supplierKey = 'pkg_voice_suppliers_v1';
+const memoryKey = 'fruit_voice_name_rules_v1';
+const configKey = 'fruit_cloud_config';
+const today = () => new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
+}).format(new Date());
+function read(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+let catalog = [];
+let orders = read(recordKey, {});
+let suppliers = read(supplierKey, {});
+let memory = read(memoryKey, {});
+let selectedSupplier = '', rawName = '', resolvedName = '', editId = '', editDate = '', historyDate = '';
+let orderDb, supplierDb, memoryDb;
+let connected = false, ordersReady = false, suppliersReady = false, memoryReady = false, busy = false;
+let cloudProblem = '';
+const activeDate = () => historyDate || today();
+const supplierNames = () => [...new Set([...defaults, ...Object.values(suppliers), ...Object.values(orders).map(row => row.supplier)])];
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function button(text, action) {
+  const node = element('button', text);
+  node.type = 'button';
+  node.onclick = action;
+  return node;
+}
+function loadCatalog(list) {
+  if (!Array.isArray(list) && (!list || typeof list !== 'object')) return;
+  catalog = [...new Set(Object.values(list).map(item => item?.name?.trim()).filter(Boolean))];
+  $('catalog').replaceChildren(...catalog.map(name => element('option', name)));
+}
+loadCatalog(read('pkg_inventory', ["瓦楞外箱 5號","彩色印刷禮盒","透明封箱膠帶"].map(name => ({name}))));
+function paintSync() {
+  $('sync').textContent = cloudProblem || (orderDb
+    ? (connected && ordersReady && suppliersReady ? '叫貨紀錄已連線' : '等待雲端同步')
+    : '本機模式');
+}
+function watch(ref, key, update, label) {
+  ref.on('value', snap => {
+    const data = snap.val() || {};
+    localStorage.setItem(key, JSON.stringify(data));
+    update(data);
+    paintSync();
+  }, () => {
+    cloudProblem = label + '讀取失敗，請確認 Firebase 權限。';
+    paintSync();
+  });
+}
+function initCloud() {
+  const config = read(configKey, null);
+  if (config?.databaseURL) {
+    try {
+      const db = firebase.initializeApp(config, 'pkgVoice').database();
+      orderDb = db.ref('packagingVoiceOrdersV1/orders');
+      supplierDb = db.ref('packagingVoiceOrdersV1/suppliers');
+      memoryDb = db.ref('fruitVoiceNameRulesV1');
+      db.ref('.info/connected').on('value', snap => {
+        connected = snap.val() === true;
+        paintSync();
+      });
+      watch(orderDb, recordKey, data => { orders = data; ordersReady = true; render(); }, '叫貨紀錄');
+      watch(supplierDb, supplierKey, data => { suppliers = data; suppliersReady = true; render(); }, '廠商');
+      watch(memoryDb, memoryKey, data => { memory = data; memoryReady = true; drawMemory(); }, '名稱記憶');
+    } catch {
+      cloudProblem = '無法啟動叫貨同步，請檢查雲端設定。';
+    }
+  }
+  const packagingConfig = read('pkg_cloud_config', null);
+  if (packagingConfig?.databaseURL) {
+    try {
+      const db = firebase.initializeApp(packagingConfig, 'pkgCatalog').database();
+      db.ref('packagingData').on('value', snap => loadCatalog(snap.val()?.inventory),
+        () => { $('voiceText').textContent = 'tool4 雲端品項讀取失敗，請確認本機品名是否完整。'; });
+    } catch {
+      $('voiceText').textContent = 'tool4 雲端品項無法連線，請確認本機品名是否完整。';
+    }
+  }
+  paintSync();
+}
+async function write(ref, key, data, id, value, ready) {
+  if (ref) {
+    if (!connected || !ready) throw Error('雲端尚未連線或完成讀取，請稍候再試。');
+    await ref.child(id).set(value);
+    return;
+  }
+  const latest = read(key, data);
+  if (value === null) delete latest[id];
+  else latest[id] = value;
+  localStorage.setItem(key, JSON.stringify(latest));
+  for (const current of Object.keys(data)) delete data[current];
+  Object.assign(data, latest);
+}
+function id() { return crypto.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2); }
+function renderSupplierButtons() {
+  const buttons = supplierNames().map(name => {
+    const node = button(name, () => {
+      selectedSupplier = name;
+      for (const choice of $('supplierButtons').querySelectorAll('[aria-pressed]')) {
+        choice.setAttribute('aria-pressed', String(choice === node));
+      }
+    });
+    node.setAttribute('aria-pressed', String(name === selectedSupplier));
+    return node;
+  });
+  $('supplierButtons').replaceChildren(...buttons, button('＋ 新增廠商', () => {
+    $('supplierForm').reset();
+    $('supplierError').textContent = '';
+    $('supplierDialog').showModal();
+  }));
+}
+function render() {
+  const date = activeDate();
+  const rows = Object.entries(orders).filter(([, row]) => row.date === date);
+  const dates = [...new Set(Object.values(orders).map(row => row.date))].sort().reverse();
+  $('orderDate').textContent = (date === today() ? '今日叫貨 ' : '叫貨日期 ') + date;
+  $('entry').hidden = Boolean(historyDate && date !== today() && !editId);
+  $('historyDates').replaceChildren(...(dates.length ? dates.map((day, index) => {
+    const node = button((index === 0 ? '最近一次・' : '') + day, () => {
+      if (busy) return;
+      resetDraft();
+      historyDate = day;
+      render();
+    });
+    node.setAttribute('aria-pressed', String(day === date));
+    return node;
+  }) : [element('span', '尚無叫貨紀錄')]));
+  $('screenshot').disabled = !rows.length && !document.body.classList.contains('screenshot');
+  $('tables').replaceChildren(...supplierNames().map(supplier => {
+    const section = element('section');
+    section.append(element('h3', supplier));
+    const table = element('table');
+    const header = table.createTHead().insertRow();
+    header.append(element('th', '品名'), element('th', '數量'));
+    const body = table.createTBody();
+    const items = rows.filter(([, row]) => row.supplier === supplier);
+    if (!items.length) {
+      section.classList.add('empty-supplier');
+      const cell = body.insertRow().insertCell();
+      cell.colSpan = 2;
+      cell.textContent = '這天沒有叫貨';
+    }
+    for (const [key, row] of items) {
+      const tr = body.insertRow();
+      const nameCell = tr.insertCell();
+      const viewOnly = document.body.classList.contains('screenshot');
+      nameCell.append(viewOnly ? element('span', row.name) : button(row.name, () => editOrder(key, row)));
+      tr.insertCell().textContent = units.filter(unit => row.quantity?.[unit])
+        .map(unit => row.quantity[unit] + ' ' + unit).join('、');
+    }
+    section.append(table);
+    return section;
+  }));
+  renderSupplierButtons();
+}
+function resetDraft() {
+  if (activeVoice) finishVoice(activeVoice, '', true);
+  $('orderForm').reset();
+  $('dictation').value = '';
+  selectedSupplier = rawName = resolvedName = editId = editDate = '';
+  $('entry').querySelector('h2').textContent = '新增叫貨';
+  $('saveOrder').textContent = '確認加入';
+  $('cancelEdit').hidden = $('deleteOrder').hidden = true;
+  $('feedback').textContent = '';
+}
+function editOrder(key, row) {
+  if (busy) return;
+  resetDraft();
+  editId = key;
+  editDate = row.date;
+  selectedSupplier = row.supplier;
+  $('name').value = row.name;
+  units.forEach(unit => { $('qty-' + unit).value = row.quantity?.[unit] || ''; });
+  $('entry').querySelector('h2').textContent = '修改叫貨 ' + row.date;
+  $('saveOrder').textContent = '儲存修改';
+  $('cancelEdit').hidden = $('deleteOrder').hidden = false;
+  render();
+  $('entry').scrollIntoView({block: 'start'});
+}
+function drawMemory() {
+  $('memoryList').replaceChildren(...Object.values(memory).filter(rule => rule?.from && rule?.to)
+    .map(rule => element('p', rule.from + ' → ' + rule.to)));
+  if (!$('memoryList').children.length) $('memoryList').textContent = '目前沒有修正記憶。';
+}
+async function remember(from, to) {
+  const pair = Object.entries(memory).find(([, rule]) => rule?.from === from);
+  await write(memoryDb, memoryKey, memory, pair?.[0] || 'm' + id(), {from, to}, memoryReady);
+  drawMemory();
+}
+function chineseNumber(s){s=s.replace(/兩/g,'二').replace(/零/g,'〇');if(/^\d+(\.\d+)?$/.test(s))return Number(s);let map={'〇':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9},unit={'十':10,'百':100,'千':1000,'萬':10000};if(!/^[〇一二三四五六七八九十百千萬\d]+$/.test(s))return NaN;if(!/[十百千萬]/.test(s))return Number([...s].map(c=>map[c]??c).join(''));let total=0,section=0,num=0;for(let c of s){if(c in unit){let v=unit[c];if(v===10000){section=(section+num||1)*v;total+=section;section=0}else section+=(num||1)*v;num=0}else num=map[c]??Number(c)}return total+section+num}
+const compact = text => text.normalize('NFKC').replace(/[\s，、。,.！!？?]/g, '');
+function parseOrder(raw, knownNames) {
+  const source = compact(raw);
+  const number = '[0-9〇零一二兩两三四五六七八九十百千萬]+';
+  const pattern = new RegExp('(' + number + ')(箱|個|个|支|枝|捆|綑|包)', 'gy');
+  const aliases = {'个':'個', '枝':'支', '綑':'捆'};
+  const names = knownNames.map(name => ({name, key: compact(name)})).filter(item => item.key)
+    .sort((a, b) => b.key.length - a.key.length);
+  function quantities(start) {
+    const result = {};
+    let end = start;
+    while (end < source.length) {
+      if (end > start && /^[和跟及又加]/.test(source.slice(end))) end++;
+      pattern.lastIndex = end;
+      const match = pattern.exec(source);
+      if (!match) return null;
+        const digits = match[1].replace(/两/g, '兩');
+      const value = /[0-9]/.test(digits) && !/^\d+$/.test(digits) ? NaN : chineseNumber(digits);
+      const unit = aliases[match[2]] || match[2];
+      if (!Number.isSafeInteger(value) || value <= 0) return null;
+      result[unit] = (result[unit] || 0) + value;
+      if (!Number.isSafeInteger(result[unit])) return null;
+      end = pattern.lastIndex;
+    }
+    return result;
+  }
+  for (const item of names) {
+    if (!source.startsWith(item.key)) continue;
+    const quantity = quantities(item.key.length);
+    if (quantity) return {name: item.name, quantity};
+  }
+  const match = new RegExp('(' + number + ')(箱|個|个|支|枝|捆|綑|包)').exec(source);
+  if (match?.index > 0) {
+    const quantity = quantities(match.index);
+    if (quantity) return {name: source.slice(0, match.index), quantity};
+  }
+  return {name: raw.trim(), quantity: {}};
+}
+function addParsed(raw) {
+  const rules = Object.values(memory).filter(rule => rule?.from && rule?.to);
+  const parsed = parseOrder(raw, [...catalog, ...rules.map(rule => rule.from)]);
+  rawName = parsed.name;
+  resolvedName = rules.find(rule => compact(rule.from) === compact(rawName))?.to || rawName;
+  $('name').value = resolvedName;
+  units.forEach(unit => { $('qty-' + unit).value = parsed.quantity[unit] || ''; });
+  $('voiceText').textContent = '辨識到：' + raw + (Object.keys(parsed.quantity).length
+    ? '。請確認品名和數量，再點選廠商。' : '。請手動確認品名和各欄數量。');
+}
+let activeVoice=null,voiceTimer=null;
+function finishVoice(session,message,abort){
+ if(activeVoice!==session||session._cancelled)return;
+ clearTimeout(voiceTimer);voiceTimer=null;
+ if(abort){session._cancelled=true;try{session.abort()}catch(e){} }
+ activeVoice=null;
+ $('mic').classList.remove('listening');$('mic').textContent='🎙️ 點我說話';$('mic').setAttribute('aria-pressed','false');
+ $('voiceSubmit').hidden=true;
+ if(message)$('voiceText').textContent=message;
+}
+function voiceTimeout(session,ms,message){clearTimeout(voiceTimer);voiceTimer=setTimeout(()=>finishVoice(session,message,true),ms)}
+function focusDictation(){
+ if(activeVoice)finishVoice(activeVoice,'已切換至鍵盤聽寫。',true);
+ $('dictation').focus();
+ $('voiceText').textContent='點鍵盤上的麥克風說一筆包材，再按「帶入欄位」。';
+}
+function completeVoice(session,message){
+ if(activeVoice!==session||session._cancelled)return;
+ const raw=session._result;
+ finishVoice(session,message,!message||!!raw);
+ if(raw)addParsed(raw);
+}
+function submitVoice(){
+ const session=activeVoice;
+ if(!session||session._stopping)return;
+ session._stopping=true;
+ $('voiceSubmit').hidden=true;
+ $('voiceText').textContent='正在辨識語音…';
+ voiceTimeout(session,5000,'沒有收到辨識結果，請點「鍵盤聽寫」繼續。');
+ try{session.stop()}catch(e){finishVoice(session,'無法完成辨識，請點「鍵盤聽寫」繼續。',true)}
+}
+function startVoice(){
+ if(activeVoice){finishVoice(activeVoice,'已取消本次語音，點麥克風可重新開始。',true);return}
+
+ let SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('voiceText').textContent='此瀏覽器無法使用語音辨識，請使用下方輸入框的鍵盤麥克風聽寫。';return}
+ let r=new SR();activeVoice=r;r.lang='zh-TW';r.continuous=false;r.interimResults=false;r.maxAlternatives=1;r._result='';r._cancelled=false;r._stopping=false;
+ $('mic').classList.add('listening');$('mic').setAttribute('aria-pressed','true');$('mic').textContent='⏹ 點擊取消語音';$('voiceText').textContent='正在啟動麥克風…再次點擊可取消。';
+ voiceTimeout(r,8000,'麥克風啟動逾時，請再試一次；如持續發生，可改用下方鍵盤麥克風。');
+ r.onstart=()=>{if(activeVoice!==r||r._stopping)return;$('voiceSubmit').hidden=false;$('voiceText').textContent='🎙️ 正在聆聽，請說一筆包材；再次點擊可取消。';voiceTimeout(r,25000,'語音辨識等待逾時，請重試或使用下方鍵盤麥克風。')};
+ r.onspeechend=()=>{if(activeVoice===r)submitVoice()};
+ r.onresult=e=>{
+  if(activeVoice!==r||r._cancelled)return;
+  const raw=e.results?.[0]?.[0]?.transcript;
+  if(!raw)return;
+  r._result=raw;
+  $('voiceText').textContent='辨識完成，正在結束麥克風…';
+  clearTimeout(voiceTimer);
+  voiceTimer=setTimeout(()=>completeVoice(r,''),1500);
+ };
+ r.onerror=e=>{if(activeVoice!==r||r._result)return;let msg=e.error==='aborted'?'語音辨識被中斷，請重試或使用下方鍵盤麥克風。':e.error==='not-allowed'?'麥克風權限未允許，請至 iPhone 的網站設定確認。':e.error==='no-speech'?'沒有聽到語音，請再試一次。':'語音辨識未完成（'+e.error+'），請重試或使用鍵盤麥克風。';r._error=msg;voiceTimeout(r,3000,msg)};
+ r.onend=()=>{if(activeVoice!==r)return;let raw=r._result, msg=r._error;finishVoice(r,msg||(!raw?'本次語音已結束，若沒有辨識結果請再試一次。':''),false);if(raw&&!r._cancelled)addParsed(raw)};
+ try{r.start()}catch(e){finishVoice(r,'無法啟動麥克風：'+e.message,true)}
+}
+
+for (const unit of units) {
+  const label = element('label', unit);
+  const input = element('input');
+  input.id = 'qty-' + unit;
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.min = '0';
+  input.step = '1';
+  input.placeholder = '—';
+  label.append(input);
+  $('quantities').append(label);
+}
+$('orderForm').onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  const name = $('name').value.trim();
+  const quantity = Object.fromEntries(units.map(unit => [unit, Number($('qty-' + unit).value)])
+    .filter(([, value]) => Number.isSafeInteger(value) && value > 0));
+  if (!name || !Object.keys(quantity).length || !selectedSupplier) {
+    $('feedback').textContent = '請確認品名、至少一欄數量及所選廠商。';
+    return;
+  }
+  busy = $('saveOrder').disabled = true;
+  try {
+    const row = {name, quantity, supplier: selectedSupplier, date: editDate || today()};
+    await write(orderDb, recordKey, orders, editId || id(), row, ordersReady);
+    let saved = '已儲存 ' + row.supplier + ' 的叫貨。';
+    if (rawName && name !== resolvedName) {
+      try { await remember(rawName, name); }
+      catch { saved += ' 名稱修正記憶保存失敗。'; }
+    }
+    resetDraft();
+    render();
+    $('feedback').textContent = saved;
+  } catch (error) {
+    $('feedback').textContent = '儲存失敗。' + error.message;
+  } finally {
+    busy = $('saveOrder').disabled = false;
+  }
+};
+$('deleteOrder').onclick = async () => {
+  if (busy || !editId || !confirm('確定刪除這筆叫貨？')) return;
+  busy = true;
+  try {
+    await write(orderDb, recordKey, orders, editId, null, ordersReady);
+    resetDraft();
+    render();
+  } catch (error) { $('feedback').textContent = error.message; }
+  finally { busy = false; }
+};
+$('supplierForm').onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  const name = $('supplierName').value.trim();
+  if (!name) return;
+  busy = true;
+  try {
+    if (!supplierNames().includes(name)) {
+      const key = 's' + Array.from(name, char => char.codePointAt(0).toString(16)).join('-');
+      await write(supplierDb, supplierKey, suppliers, key, name, suppliersReady);
+    }
+    selectedSupplier = name;
+    $('supplierDialog').close();
+    render();
+  } catch (error) { $('supplierError').textContent = error.message; }
+  finally { busy = false; }
+};
+$('cancelEdit').onclick = () => { if (!busy) { resetDraft(); render(); } };
+$('todayButton').onclick = () => { if (!busy) { resetDraft(); historyDate = ''; render(); } };
+$('mic').onclick = startVoice;
+$('voiceSubmit').onclick = submitVoice;
+$('dictationButton').onclick = focusDictation;
+$('parse').onclick = () => {
+  if (activeVoice) finishVoice(activeVoice, '', true);
+  if ($('dictation').value.trim()) addParsed($('dictation').value.trim());
+};
+$('screenshot').onclick = () => {
+  const enabled = document.body.classList.toggle('screenshot');
+  $('screenshot').textContent = enabled ? '退出截圖模式' : '截圖模式';
+  render();
+  window.scrollTo(0, 0);
+};
+$('memoryButton').onclick = () => { drawMemory(); $('memoryDialog').showModal(); };
+$('setupButton').onclick = () => {
+  const config = read(configKey, null);
+  $('config').value = config ? JSON.stringify(config, null, 2) : '';
+  $('cloudDialog').showModal();
+};
+$('cloudForm').onsubmit = event => {
+  event.preventDefault();
+  try {
+    const config = JSON.parse($('config').value);
+    if (!/^https:\/\//i.test(config?.databaseURL || '')) throw Error('請填入有效的 databaseURL。');
+    localStorage.setItem(configKey, JSON.stringify(config));
+    location.reload();
+  } catch (error) { $('cloudError').textContent = error.message; }
+};
+document.querySelectorAll('[data-close]').forEach(node => {
+  node.onclick = () => $(node.dataset.close).close();
+});
+window.addEventListener('storage', event => {
+  if (event.key === 'pkg_inventory') loadCatalog(read(event.key, null));
+  if (event.key === memoryKey) { memory = read(memoryKey, {}); drawMemory(); }
+  if (!orderDb && event.key === recordKey) { orders = read(recordKey, {}); render(); }
+  if (!supplierDb && event.key === supplierKey) { suppliers = read(supplierKey, {}); render(); }
+});
+render();
+initCloud();
+</script>
+</body>
+</html>
