@@ -17,12 +17,12 @@
   #printPages{display:block}
   .print-page{break-after:page}
   .print-page:last-child{break-after:auto}
-  .print-title{margin:0 0 2mm;font-size:12pt}
+  .print-title{margin:0 0 2mm;font-size:15pt}
   .print-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1mm}
-  .print-columns table{margin:0;font-size:8.5pt}
+  .print-columns table{margin:0;font-size:11pt}
   .print-columns caption{border:1px solid #555;border-bottom:0;padding:1mm;font-weight:bold}
-  .print-columns th,.print-columns td{height:6mm;padding:.5mm;border:1px solid #555;line-height:1.15}
-  .print-columns th:first-child{width:58%}
+  .print-columns th,.print-columns td{height:8mm;padding:.7mm;border:1px solid #555;line-height:1.15}
+  .print-columns th:first-child{width:65%}
   .print-columns th{background:white}
   .print-columns tr{break-inside:avoid}
 }
@@ -40,7 +40,7 @@
   <div class="row" style="margin:10px 0">
     <button type="button" id="memoryButton">名稱修正記憶</button>
   </div>
-  <p class="muted" id="voiceText" role="status">點「鍵盤聽寫」開啟鍵盤，再點鍵盤上的麥克風。說完點「帶入欄位」。</p>
+  <p class="muted" id="voiceText" role="status">在 iPhone 上，先點「鍵盤聽寫」叫出鍵盤，再點鍵盤右下角的麥克風。說完點「帶入欄位」。</p>
   <div class="row">
     <input id="dictation" aria-label="鍵盤聽寫文字" inputmode="text" enterkeyhint="done" placeholder="也可輸入例如：葡萄 2 箱 3 斤">
     <div class="row" style="flex-wrap:nowrap">
@@ -83,7 +83,8 @@
 const $ = id => document.getElementById(id);
 const units = ['件', '包', '斤', '盒'];
 const categories = ['國產', '進口'];
-const rowsPerColumn = 13;
+const rowsPerColumn = 16;
+const lastCategoryKey = 'fruit_voice_last_category_v1';
 const recordKey = 'fruit_voice_orders_v1';
 const memoryKey = 'fruit_voice_name_rules_v1';
 const configKey = 'fruit_cloud_config';
@@ -98,7 +99,9 @@ let catalog = [];
 let sourceRecords = read('fruit_voice_v1_records', {});
 let orders = read(recordKey, {});
 let memory = read(memoryKey, {});
-let selectedSupplier = '', rawName = '', resolvedName = '', editId = '', editDate = '', historyDate = '';
+let lastCategory = read(lastCategoryKey, '');
+if (!categories.includes(lastCategory)) lastCategory = '';
+let selectedSupplier = lastCategory, rawName = '', resolvedName = '', editId = '', editDate = '', historyDate = '';
 let orderDb, memoryDb;
 let connected = false, ordersReady = false, memoryReady = false, busy = false;
 let cloudProblem = '';
@@ -176,7 +179,8 @@ function id() { return crypto.randomUUID?.() || Date.now() + '-' + Math.random()
 function renderSupplierButtons() {
   const buttons = categories.map(name => {
     const node = button(name, () => {
-      selectedSupplier = name;
+      selectedSupplier = lastCategory = name;
+      try { localStorage.setItem(lastCategoryKey, JSON.stringify(name)); } catch {}
       for (const choice of $('supplierButtons').querySelectorAll('[aria-pressed]')) {
         choice.setAttribute('aria-pressed', String(choice === node));
       }
@@ -271,7 +275,8 @@ function renderPrint() {
 function resetDraft() {
   $('orderForm').reset();
   $('dictation').value = '';
-  selectedSupplier = rawName = resolvedName = editId = editDate = '';
+  selectedSupplier = lastCategory;
+  rawName = resolvedName = editId = editDate = '';
   $('entry').querySelector('h2').textContent = '新增叫貨';
   $('saveOrder').textContent = '確認加入';
   $('cancelEdit').hidden = $('deleteOrder').hidden = true;
