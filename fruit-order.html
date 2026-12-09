@@ -192,7 +192,9 @@ function renderSupplierButtons() {
 }
 function render() {
   const date = activeDate();
-  const rows = Object.entries(orders).filter(([, row]) => row.date === date);
+  const rows = Object.entries(orders)
+    .filter(([, row]) => row.date === date)
+    .sort(([, first], [, second]) => (first.createdAt ?? 0) - (second.createdAt ?? 0));
   const dates = [...new Set(Object.values(orders).map(row => row.date))].sort().reverse();
   $('orderDate').textContent = (date === today() ? '今日叫貨 ' : '叫貨日期 ') + date;
   $('entry').hidden = Boolean(historyDate && date !== today() && !editId);
@@ -387,6 +389,9 @@ $('orderForm').onsubmit = async event => {
   if (adding) $('dictation').focus();
   try {
     const row = {name, quantity, supplier: selectedSupplier, date: editDate || today()};
+    // Keep older records in place when edited, even if they lack a timestamp.
+    const createdAt = editId ? orders[editId]?.createdAt : Date.now();
+    if (createdAt != null) row.createdAt = createdAt;
     await write(orderDb, recordKey, orders, editId || id(), row, ordersReady);
     let saved = '已儲存 ' + row.supplier + ' 的叫貨。';
     if (rawName && name !== resolvedName) {
