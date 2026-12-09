@@ -381,7 +381,10 @@ $('orderForm').onsubmit = async event => {
     $('feedback').textContent = '請確認品名、至少一欄數量及國產或進口。';
     return;
   }
+  const adding = !editId;
   busy = $('saveOrder').disabled = true;
+  // iOS may only open the keyboard while the submit gesture is still active.
+  if (adding) $('dictation').focus();
   try {
     const row = {name, quantity, supplier: selectedSupplier, date: editDate || today()};
     await write(orderDb, recordKey, orders, editId || id(), row, ordersReady);
@@ -394,6 +397,7 @@ $('orderForm').onsubmit = async event => {
     loadCatalog(sourceRecords);
     render();
     $('feedback').textContent = saved;
+    if (adding && document.activeElement === document.body) $('dictation').focus();
   } catch (error) {
     $('feedback').textContent = '儲存失敗。' + error.message;
   } finally {
